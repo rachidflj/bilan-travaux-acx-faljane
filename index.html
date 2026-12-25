@@ -247,6 +247,25 @@ th{font-size:13px;color:var(--mut);white-space:nowrap}
       </div>
       <p class="note">Toutes les demandes reçues sur la période choisie en haut. Les demandes arrivent par le formulaire Google ; le statut, la date de fin et le commentaire se mettent à jour dans le Google Sheet. Cliquez sur « Actualiser » pour voir les dernières modifications.</p>
     </div>
+    <div class="card" style="border-top-color:var(--ok)">
+      <div class="bar-top" style="margin-bottom:12px">
+        <div>
+          <h3 style="font-size:19px;color:var(--ok)"><span id="titre-term">Avis terminés de la semaine</span> <span class="maj" id="nb-term"></span></h3>
+          <p class="maj" id="term-txt" style="margin:4px 0 0"></p>
+        </div>
+        <div class="filtres">
+          <div><label for="q-term">Rechercher</label><input type="search" id="q-term" placeholder="Avis, service, description…"></div>
+          <div><label for="f-sec-term">Section</label><select id="f-sec-term"><option value="">Toutes</option></select></div>
+        </div>
+      </div>
+      <div class="scroll">
+        <table class="stack" id="liste-term">
+          <thead><tr><th>N° avis</th><th>Service</th><th>Section</th><th>Description</th><th>Priorité</th><th>Date de lancement</th><th>Date de fin</th><th>Délai</th><th>Commentaire</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="note">Avis au statut « Terminée » dont la date de fin tombe dans la période choisie en haut (à défaut de date de fin : la date de réception). Délai = jours entre la date de lancement et la date de fin.</p>
+    </div>
   </section>
 </main>
 
@@ -283,7 +302,7 @@ const t0=today();
 let DATA=SCRIPT_URL?[]:[
  {recuLe:addDays(t0,-1),dateIso:addDays(t0,-1),service:'234',avis:'9721847128',description:'Remplacement arbre de transmission pompe P12',etat:'Urgent',statut:'En attente',dateFinIso:'',commentaire:'',section:'BOP'},
  {recuLe:addDays(t0,-3),dateIso:addDays(t0,-4),service:'234',avis:'9721847215',description:'Réparation carter de réducteur fissuré',etat:'Urgent',statut:'En attente',dateFinIso:addDays(t0,6),commentaire:'',section:'Chaudronnerie'},
- {recuLe:addDays(t0,-5),dateIso:addDays(t0,-5),service:'322',avis:'4643636',description:'Usinage bague de palier Ø80',etat:'Prioritaire',statut:'Terminée',dateFinIso:addDays(t0,-1),commentaire:'Livré',section:'Ajustage'},
+ {recuLe:addDays(t0,-5),dateIso:addDays(t0,-5),service:'322',avis:'4643636',description:'Usinage bague de palier Ø80',etat:'Prioritaire',statut:'Terminée',lancementIso:addDays(t0,-4),dateFinIso:addDays(t0,-1),commentaire:'Livré',section:'Ajustage'},
  {recuLe:addDays(t0,-12),dateIso:addDays(t0,-13),service:'450',avis:'737347536',description:'Fabrication support moteur convoyeur',etat:'Urgent',statut:'En cours',dateFinIso:addDays(t0,3),commentaire:'',section:'Chaudronnerie'},
  {recuLe:addDays(t0,-20),dateIso:addDays(t0,-21),service:'222',avis:'1636364',description:'Rechargement et rectification axe de galet',etat:'Prioritaire',statut:'En cours',dateFinIso:addDays(t0,8),commentaire:'',section:'BOP'},
  {recuLe:addDays(t0,-26),dateIso:addDays(t0,-27),service:'215',avis:'8686212',description:'Réalisation flasque d\'accouplement',etat:'Urgent',statut:'Annulée',dateFinIso:'',commentaire:'Doublon',section:'Ajustage'},
@@ -360,6 +379,7 @@ function rendre(){
   donut($('ch-sections'),compte(P,'section'),P.length,'','Répartition par section',PAL2);
   recap(P);
   liste(P);
+  termines();
 }
 
 function recap(P){
@@ -388,14 +408,37 @@ function liste(P){
     <td><span class="pill" style="background:${c}">${s}</span></td><td class="desc">${esc(d.commentaire||'')}</td></tr>`}).join('')
     :'<tr><td colspan="7" class="vide">Aucune demande sur la période pour ces filtres.</td></tr>';
 }
+function termines(){
+  const[du,au]=bornes(),q=norm($('q-term').value),fs=$('f-sec-term').value;
+  const jour=d=>d.dateFinIso||d.recuLe;
+  const T=DATA.filter(d=>d.k==='TERM'&&jour(d)>=du&&jour(d)<=au);
+  const L=T.filter(d=>(!fs||String(d.section||'').trim()===fs)&&(!q||norm([d.avis,d.service,d.description,d.section,d.commentaire].join(' ')).includes(q)))
+    .sort((a,b)=>String(jour(b)).localeCompare(String(jour(a))));
+  const lance=d=>d.lancementIso||fromFr(d.lancement)||'';
+  const delai=d=>{if(!d.dateFinIso||!lance(d))return null;const n=Math.round((Date.parse(d.dateFinIso)-Date.parse(lance(d)))/864e5);return n>=0?n:null};
+  const ds=L.map(delai).filter(x=>x!==null),moy=ds.length?(ds.reduce((a,b)=>a+b,0)/ds.length):null;
+  $('titre-term').textContent=$('periode').value==='7'?'Avis terminés de la semaine':'Avis terminés de la période';
+  $('nb-term').textContent=`(${L.length})`;
+  $('term-txt').textContent=L.length?`${L.length} avis terminé${L.length>1?'s':''}`+(moy!==null?` · délai moyen : ${moy.toFixed(1).replace('.',',').replace(',0','')} jour${moy>=2?'s':''}`:''):'';
+  const COUL={Urgent:['var(--ko)','#fff'],Prioritaire:['var(--gold)','#1b1b1b'],Normal:['var(--ok)','#fff']};
+  $('liste-term').tBodies[0].innerHTML=L.length?L.map(d=>{const e=etatDe(d),[bg,fg]=COUL[e],n=delai(d);return`<tr>
+    <td><b>${esc(d.avis)}</b></td><td>${esc(d.service)}</td><td>${esc(d.section)}</td><td class="desc">${esc(d.description)}</td>
+    <td><span class="pill" style="background:${bg};color:${fg}">${e}</span></td>
+    <td>${lance(d)?fr(lance(d)):'—'}</td><td>${d.dateFinIso?fr(d.dateFinIso):'—'}</td>
+    <td>${n===null?'—':n+' j'}</td><td class="desc">${esc(d.commentaire||'')}</td></tr>`}).join('')
+    :'<tr><td colspan="9" class="vide">Aucun avis terminé sur la période.</td></tr>';
+}
 function remplirSections(){
   const list=[...new Set(DATA.map(d=>String(d.section||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'fr'));
   const cf=$('f-section').value;
   $('f-section').innerHTML='<option value="">Toutes</option>'+list.map(s=>`<option>${esc(s)}</option>`).join('');
   $('f-section').value=cf;
+  const ct=$('f-sec-term').value;
+  $('f-sec-term').innerHTML='<option value="">Toutes</option>'+list.map(s=>`<option>${esc(s)}</option>`).join('');
+  $('f-sec-term').value=ct;
 }
 ['periode','du','au'].forEach(id=>$(id).addEventListener('change',rendre));
-['q','f-section','f-etat'].forEach(id=>$(id).addEventListener('input',rendre));
+['q','f-section','f-etat','q-term','f-sec-term'].forEach(id=>$(id).addEventListener('input',rendre));
 $('refresh').onclick=()=>SCRIPT_URL?charger():rendre();
 
 
@@ -405,6 +448,6 @@ remplirSections();
 if(SCRIPT_URL)charger();else rendre();
 }
 </script>
-<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('#periode,#du,#au,#q,#f-section,#f-etat').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('#periode,#du,#au,#q,#f-section,#f-etat,#q-term,#f-sec-term').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>
