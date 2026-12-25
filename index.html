@@ -241,7 +241,7 @@ th{font-size:13px;color:var(--mut);white-space:nowrap}
       </div>
       <div class="scroll">
         <table class="stack" id="liste">
-          <thead><tr><th>N° avis</th><th>Service</th><th>Section</th><th>Description</th><th>Priorité</th><th>Statut</th><th>Commentaire</th></tr></thead>
+          <thead><tr><th>N° avis</th><th>Service</th><th>Section</th><th>Description</th><th>Date de lancement</th><th>Priorité</th><th>Statut</th><th>Commentaire</th></tr></thead>
           <tbody></tbody>
         </table>
       </div>
@@ -300,7 +300,7 @@ const etatDe=d=>{const n=norm(d.etat);return n.startsWith('URGENT')?'Urgent':n.s
 // ---------- données d'exemple (mode démo) ----------
 const t0=today();
 let DATA=SCRIPT_URL?[]:[
- {recuLe:addDays(t0,-1),dateIso:addDays(t0,-1),service:'234',avis:'9721847128',description:'Remplacement arbre de transmission pompe P12',etat:'Urgent',statut:'En attente',dateFinIso:'',commentaire:'',section:'BOP'},
+ {recuLe:addDays(t0,-1),dateIso:addDays(t0,-1),lancementIso:addDays(t0,-1),service:'234',avis:'9721847128',description:'Remplacement arbre de transmission pompe P12',etat:'Urgent',statut:'En attente',dateFinIso:'',commentaire:'',section:'BOP'},
  {recuLe:addDays(t0,-3),dateIso:addDays(t0,-4),service:'234',avis:'9721847215',description:'Réparation carter de réducteur fissuré',etat:'Urgent',statut:'En attente',dateFinIso:addDays(t0,6),commentaire:'',section:'Chaudronnerie'},
  {recuLe:addDays(t0,-5),dateIso:addDays(t0,-5),service:'322',avis:'4643636',description:'Usinage bague de palier Ø80',etat:'Prioritaire',statut:'Terminée',lancementIso:addDays(t0,-4),dateFinIso:addDays(t0,-1),commentaire:'Livré',section:'Ajustage'},
  {recuLe:addDays(t0,-12),dateIso:addDays(t0,-13),service:'450',avis:'737347536',description:'Fabrication support moteur convoyeur',etat:'Urgent',statut:'En cours',dateFinIso:addDays(t0,3),commentaire:'',section:'Chaudronnerie'},
@@ -395,6 +395,7 @@ function recap(P){
   $('recap').tFoot.innerHTML=secs.length?ligne('Total',P,P.length):'';
   $('recap-txt').textContent=$('periode-txt').textContent.split(' · ')[0];
 }
+const lance=d=>d.lancementIso||fromFr(d.lancement)||'';
 function liste(P){
   const q=norm($('q').value),fs=$('f-section').value,fe=$('f-etat').value;
   const L=P.filter(d=>(!fs||String(d.section||'').trim()===fs)&&(!fe||etatDe(d)===fe)&&(!q||norm([d.avis,d.service,d.description,d.section,d.commentaire].join(' ')).includes(q)))
@@ -404,9 +405,10 @@ function liste(P){
   const COUL={Urgent:['var(--ko)','#fff'],Prioritaire:['var(--gold)','#1b1b1b'],Normal:['var(--ok)','#fff']};
   $('liste').tBodies[0].innerHTML=L.length?L.map(d=>{const[s,c]=STATUTS[d.k],e=etatDe(d),[bg,fg]=COUL[e];return`<tr>
     <td><b>${esc(d.avis)}</b></td><td>${esc(d.service)}</td><td>${esc(d.section)}</td><td class="desc">${esc(d.description)}</td>
+    <td>${lance(d)?fr(lance(d)):'—'}</td>
     <td><span class="pill" style="background:${bg};color:${fg}">${e}</span></td>
     <td><span class="pill" style="background:${c}">${s}</span></td><td class="desc">${esc(d.commentaire||'')}</td></tr>`}).join('')
-    :'<tr><td colspan="7" class="vide">Aucune demande sur la période pour ces filtres.</td></tr>';
+    :'<tr><td colspan="8" class="vide">Aucune demande sur la période pour ces filtres.</td></tr>';
 }
 function termines(){
   const[du,au]=bornes(),q=norm($('q-term').value),fs=$('f-sec-term').value;
@@ -414,7 +416,6 @@ function termines(){
   const T=DATA.filter(d=>d.k==='TERM'&&jour(d)>=du&&jour(d)<=au);
   const L=T.filter(d=>(!fs||String(d.section||'').trim()===fs)&&(!q||norm([d.avis,d.service,d.description,d.section,d.commentaire].join(' ')).includes(q)))
     .sort((a,b)=>String(jour(b)).localeCompare(String(jour(a))));
-  const lance=d=>d.lancementIso||fromFr(d.lancement)||'';
   const delai=d=>{if(!d.dateFinIso||!lance(d))return null;const n=Math.round((Date.parse(d.dateFinIso)-Date.parse(lance(d)))/864e5);return n>=0?n:null};
   const ds=L.map(delai).filter(x=>x!==null),moy=ds.length?(ds.reduce((a,b)=>a+b,0)/ds.length):null;
   $('titre-term').textContent=$('periode').value==='7'?'Avis terminés de la semaine':'Avis terminés de la période';
